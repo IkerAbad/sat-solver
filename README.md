@@ -1,6 +1,6 @@
 # sat-solver
 
-[![CI](https://github.com/IkerAbad/sat-solver/actions/workflows/ci.yml/badge.svg)](https://github.com/IkerAbad/sat-solver/actions/workflows/ci.yml)
+[![CI](https://github.com/IkerAbad/sat-solver/actions/workflows/ci.yml/badge.svg)](https://github.com/IkerAbad/sat-solver/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A from-scratch CDCL SAT solver in C++23, plus a DIMACS toolchain, DRAT proof
 emission and a reproducible benchmark against MiniSat 2.2.1.
