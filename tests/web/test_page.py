@@ -81,7 +81,7 @@ class PageTest(unittest.TestCase):
 
     def test_late_example_does_not_replace_typed_input(self) -> None:
         held = []
-        self.page.route("**/instances/php_5_4.cnf", held.append)
+        self.page.route("**/instances/php_5_4.cnf", lambda route: held.append(route))
         with self.page.expect_request("**/instances/php_5_4.cnf"):
             self.page.select_option("#example", "php_5_4")
         self.page.fill("#cnf", "p cnf 1 1\n1 0\n")
