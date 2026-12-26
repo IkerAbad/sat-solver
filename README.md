@@ -11,6 +11,10 @@ restarts and LBD-based clause-database reduction. On UNSAT it can emit a DRAT
 refutation that CI checks with drat-trim. It has no external dependencies.
 Python is used only for checking, benchmarks and figures.
 
+**[Try it in the browser](https://ikerabad.github.io/sat-solver/)**: paste a
+DIMACS formula, pick a heuristic and watch the search. It is the same command
+line program compiled to WebAssembly.
+
 ## Results
 
 Measured on 14 deterministic instances, all solved with verified answers. The
@@ -251,6 +255,23 @@ cmake --build build
 .\build\sat_tests.exe
 ```
 
+## Browser demo
+
+`web/` holds the page and `scripts/build_web.sh` compiles `satsolver` to
+WebAssembly with Emscripten, without changes to the C++ code. Each run starts in
+a new Web Worker, so the page stays responsive and a run can be cancelled. SAT
+models are checked again in JavaScript against every clause.
+
+```sh
+bash scripts/build_web.sh build/satgen build/web
+python3 -m http.server -d build/web
+```
+
+`tests/web/compare.mjs` runs the 14 benchmark instances through the native binary
+and the WebAssembly build, 62 runs with different options, and requires the same
+output except for the time. `tests/web/test_page.py` drives the page with
+Playwright. Both run in CI before the page is published.
+
 ## Usage
 
 ```sh
@@ -424,8 +445,9 @@ repository.
 
 ```text
 src/                 solver, DIMACS parser, generators, CLI
-tests/               C++ unit and fuzz tests
-scripts/             checker, benchmark, proof-cost measurement, plotting, drat-trim build
+tests/               C++ unit and fuzz tests, browser demo tests
+scripts/             checker, benchmark, proof-cost measurement, plotting, drat-trim and web builds
+web/                 browser demo
 benchmarks/          suite definition (CNF files are generated)
 docs/figures/        SVG figures used in this README
 .github/workflows/   CI: build, tests, benchmark, DRAT proofs, sanitizers
