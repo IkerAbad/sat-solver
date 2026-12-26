@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sat-solver: a CDCL solver in your browser</title>
+    <meta
+      name="description"
+      content="Paste a DIMACS CNF formula and solve it with a CDCL SAT solver written in C++23 and compiled to WebAssembly."
+    />
+    <meta name="theme-color" content="#080b10" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f14'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' text-anchor='middle' fill='%235eead4'%3E%E2%88%A8%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="sat-solver home">
+          <span class="brand-mark">∨</span>
+          <span class="brand-name">sat-solver</span>
+          <span class="brand-sub">C++23 → WebAssembly</span>
+        </a>
+        <a class="repo-link" href="https://github.com/IkerAbad/sat-solver">Source on GitHub</a>
+      </header>
+
+      <main>
+        <section class="hero">
+          <h1>Can all these clauses be true at once?</h1>
+          <p>
+            Pick a formula, or paste your own in DIMACS, and a CDCL solver
+            decides it in this tab. A SAT answer is checked again against every
+            clause. An UNSAT answer can come with a DRAT proof to download.
+          </p>
+        </section>
+
+        <div class="layout">
+          <section class="panel controls" aria-labelledby="formula-heading">
+            <h2 id="formula-heading">Formula</h2>
+            <label class="label" for="example">Example</label>
+            <select id="example"></select>
+            <p class="hint" id="example-note"></p>
+
+            <label class="label" for="cnf">DIMACS CNF</label>
+            <textarea id="cnf" rows="9" spellcheck="false" autocomplete="off"></textarea>
+            <div class="row between">
+              <span class="hint" id="size">0 clauses</span>
+              <label class="ghost-button file">
+                Open a file
+                <input id="file" type="file" accept=".cnf,.dimacs,.txt" />
+              </label>
+            </div>
+
+            <h2 class="spaced">Solver</h2>
+            <label class="label" for="heuristic">Branching heuristic</label>
+            <select id="heuristic">
+              <option value="vsids">VSIDS</option>
+              <option value="vmtf">VMTF</option>
+              <option value="random">Random</option>
+            </select>
+            <label class="check"><input id="restarts" type="checkbox" checked /> Luby restarts</label>
+            <label class="check"><input id="reduce" type="checkbox" checked /> Clause database reduction</label>
+            <label class="check"><input id="proof" type="checkbox" /> Write a DRAT proof</label>
+            <label class="label" for="limit">Time limit</label>
+            <select id="limit">
+              <option value="10">10 seconds</option>
+              <option value="30" selected>30 seconds</option>
+              <option value="120">2 minutes</option>
+            </select>
+
+            <div class="row actions">
+              <button id="solve" class="primary" type="button">Solve</button>
+              <button id="cancel" class="ghost-button" type="button" disabled>Cancel</button>
+            </div>
+          </section>
+
+          <section class="results" aria-label="Result">
+            <div class="panel verdict" id="verdict" data-state="idle" role="status">
+              <div class="verdict-word" id="word">Ready</div>
+              <div class="verdict-note" id="note">Press Solve to start.</div>
+            </div>
+
+            <dl class="stats panel">
+              <div><dt>Time</dt><dd id="s-time">-</dd></div>
+              <div><dt>Conflicts</dt><dd id="s-conflicts">-</dd></div>
+              <div><dt>Decisions</dt><dd id="s-decisions">-</dd></div>
+              <div><dt>Propagations</dt><dd id="s-propagations">-</dd></div>
+              <div><dt>Restarts</dt><dd id="s-restarts">-</dd></div>
+              <div><dt>Learnt clauses</dt><dd id="s-learnts">-</dd></div>
+            </dl>
+
+            <section class="panel block" id="trace-block" hidden>
+              <h2>Search depth</h2>
+              <p class="hint">
+                Decision level at each conflict. The drops are backjumps and
+                restarts: the solver learns a clause and leaves the dead end.
+              </p>
+              <canvas id="trace" height="230" role="img" aria-label="Decision level at each conflict"></canvas>
+            </section>
+
+            <section class="panel block" id="model-block" hidden>
+              <h2>Model</h2>
+              <p class="hint">One cell per variable. Filled means true.</p>
+              <div class="model" id="model"></div>
+            </section>
+
+            <section class="panel block" id="proof-block" hidden>
+              <div class="row between">
+                <h2>DRAT proof</h2>
+                <button id="download" class="ghost-button" type="button">Download</button>
+              </div>
+              <p class="hint" id="proof-note"></p>
+              <pre id="proof-text"></pre>
+            </section>
+          </section>
+        </div>
+
+        <section class="about">
+          <p>
+            This is the repository's command line program, unchanged, compiled to
+            WebAssembly. The tests run every example through this build and the
+            native one and require the same conflicts, decisions, propagations
+            and model. Only the time changes from machine to machine, and here it
+            includes writing the search trace and the proof.
+          </p>
+          <p>
+            Nothing you paste leaves the browser. The examples come from the
+            benchmark in the repository.
+          </p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
