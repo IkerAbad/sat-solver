@@ -79,6 +79,17 @@ class PageTest(unittest.TestCase):
         self.page.click("#solve")
         self.wait_for("unsat")
 
+    def test_late_example_does_not_replace_typed_input(self) -> None:
+        held = []
+        self.page.route("**/instances/php_5_4.cnf", held.append)
+        with self.page.expect_request("**/instances/php_5_4.cnf"):
+            self.page.select_option("#example", "php_5_4")
+        self.page.fill("#cnf", "p cnf 1 1\n1 0\n")
+        with self.page.expect_response("**/instances/php_5_4.cnf"):
+            held[0].continue_()
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.page.input_value("#cnf"), "p cnf 1 1\n1 0\n")
+
     def test_bad_input_is_explained(self) -> None:
         self.page.fill("#cnf", "hello")
         self.page.click("#solve")

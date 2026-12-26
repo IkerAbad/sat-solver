@@ -23,6 +23,7 @@ let clock = null;
 let proofUrl = null;
 let proofName = "proof.drat";
 let points = [];
+let inputVersion = 0;
 
 function verdict(state, word, note) {
   $("verdict").dataset.state = state;
@@ -203,23 +204,29 @@ function solve({ scroll = true } = {}) {
   }
 }
 
+// Returns false if the input changed while the example was on its way.
 async function loadExample(name) {
+  const version = inputVersion;
   const example = EXAMPLES.find((entry) => entry[0] === name);
   if (!example) {
     $("example-note").textContent = "Your own formula.";
-    return;
+    return true;
   }
   $("example-note").textContent = example[2];
   const response = await fetch(`./instances/${name}.cnf`);
   if (!response.ok) throw new Error(`could not load ${name}`);
-  $("cnf").value = await response.text();
+  const text = await response.text();
+  if (version !== inputVersion) return false;
+  $("cnf").value = text;
   describeInput();
+  return true;
 }
 
 for (const [value, label] of EXAMPLES) $("example").add(new Option(label, value));
 $("example").add(new Option("Your own formula", ""));
 
 function changeInput() {
+  inputVersion += 1;
   stop();
   clearResults();
   verdict("idle", "Ready", "Press Solve to start.");
@@ -242,7 +249,10 @@ $("file").addEventListener("change", async () => {
   if (file.size > MAX_BYTES) {
     verdict("error", "Too large", "This file is over 8 MB. Use the native solver for it.");
   } else {
-    $("cnf").value = await file.text();
+    const version = inputVersion;
+    const text = await file.text();
+    if (version !== inputVersion) return;
+    $("cnf").value = text;
     $("example").value = "";
     $("example-note").textContent = file.name;
     describeInput();
@@ -263,5 +273,5 @@ $("download").addEventListener("click", () => {
 window.addEventListener("resize", drawTrace);
 
 loadExample(EXAMPLES[0][0])
-  .then(() => solve({ scroll: false }))
+  .then((loaded) => loaded && solve({ scroll: false }))
   .catch((error) => verdict("error", "Error", error.message));
