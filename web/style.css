@@ -98,7 +98,8 @@ button, .ghost-button { font: inherit; border-radius: 8px; cursor: pointer; }
 .actions .ghost-button { padding: 10px 16px; }
 .ghost-button:hover { background: rgba(255, 255, 255, 0.05); }
 button:disabled { opacity: 0.45; cursor: default; }
-.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* Safari widens the page with the hidden file input unless it is clipped. */
+.file input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
 :focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .verdict { padding: 24px 24px 22px; }

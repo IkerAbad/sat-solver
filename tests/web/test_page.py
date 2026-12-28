@@ -110,6 +110,14 @@ class PageTest(unittest.TestCase):
         self.page.set_viewport_size({"width": 375, "height": 800})
         self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
+    def test_fits_and_solves_on_an_iphone(self) -> None:
+        browser = self.playwright.webkit.launch()
+        self.addCleanup(browser.close)
+        page = browser.new_page(**self.playwright.devices["iPhone 14"])
+        page.goto(self.page.url)
+        page.wait_for_selector('#verdict[data-state="sat"]', timeout=60_000)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
 
 if __name__ == "__main__":
     unittest.main()
