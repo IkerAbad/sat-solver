@@ -7,33 +7,11 @@
 #include <string>
 #include <vector>
 
+#include "clauses.hpp"
 #include "heuristics.hpp"
+#include "literal.hpp"
 
 namespace sat {
-
-using Lit = int32_t;
-constexpr Lit kLitUndef = -1;
-
-inline int var(Lit p) { return p >> 1; }
-inline bool sign(Lit p) { return (p & 1) != 0; }
-inline Lit mkLit(int v, bool negative = false) {
-  return static_cast<Lit>((v << 1) | (negative ? 1 : 0));
-}
-inline Lit neg(Lit p) { return p ^ 1; }
-
-struct Clause {
-  uint64_t id = 0;
-  uint32_t lbd = 0;
-  uint32_t size = 0;
-  bool learnt = false;
-  bool deleted = false;
-  Lit* lits = nullptr;
-};
-
-struct Watcher {
-  Clause* clause = nullptr;
-  Lit blocker = kLitUndef;
-};
 
 struct SolverOptions {
   HeuristicKind heuristic = HeuristicKind::Vsids;
@@ -87,24 +65,33 @@ public:
 
 private:
   int decisionLevel() const { return static_cast<int>(trail_lim_.size()); }
-  int value(Lit p) const;
-  bool enqueue(Lit p, Clause* reason);
-  Clause* propagate();
-  void analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_level);
+  // 1 true, -1 false, 0 unassigned.
+  int value(Lit p) const { return values_[static_cast<size_t>(p)]; }
+  bool enqueue(Lit p, ClauseRef reason);
+  void assign(Lit p, ClauseRef reason);
+  ClauseRef propagate();
+  void analyze(ClauseRef conflict, std::vector<Lit>& out, int& backtrack_level);
   bool litRedundant(Lit p, uint32_t abstract_levels);
+  // A set of levels in 32 bits, where some levels share a bit.
+  uint32_t abstractLevel(int v) const {
+    return 1u << (assignment_[static_cast<size_t>(v)].level & 31);
+  }
   void cancelUntil(int level);
   void addLearnt(std::vector<Lit>& lits, int backtrack_level, uint32_t lbd);
   void reduceDB();
-  bool isLocked(const Clause* clause) const;
+  bool isLocked(ClauseRef clause) const;
+  void compact();
   bool verifyModel() const;
-  void attach(Clause* clause);
-  void detach(Clause* clause);
+  void attach(ClauseRef clause);
+  void detach(ClauseRef clause);
 
   static uint64_t luby(uint64_t index);
   void openTrace();
   void traceRow();
   void openProof();
+  void writeProofLits(const Lit* lits, size_t size);
   void writeProofClause(const std::vector<Lit>& lits);
+  void writeProofDeletion(ClauseRef clause);
   void writeProofEmpty();
   void flushProof();
 
@@ -112,17 +99,23 @@ private:
   SolverOptions options_;
   std::unique_ptr<DecisionHeuristic> heuristic_;
 
-  std::vector<int8_t> assigns_;  // -1 false, 0 unassigned, +1 true
-  std::vector<uint8_t> phase_;   // saved phase: 1 means try positive
-  std::vector<int> level_;
-  std::vector<Clause*> reason_;
+  // What is known about an assigned variable.
+  struct Assignment {
+    ClauseRef reason = kNoClause;
+    int level = 0;
+  };
+
+  std::vector<int8_t> values_;  // by literal
+  std::vector<uint8_t> phase_;  // saved phase: 1 means try positive
+  std::vector<Assignment> assignment_;
   std::vector<Lit> trail_;
   std::vector<int> trail_lim_;
   size_t qhead_ = 0;
 
   std::vector<std::vector<Watcher>> watches_;
-  std::vector<Clause*> originals_;
-  std::vector<Clause*> learnts_;
+  ClauseArena clauses_;
+  std::vector<ClauseRef> originals_;
+  std::vector<ClauseRef> learnts_;
 
   std::vector<uint8_t> seen_;
   std::vector<Lit> analyze_toclear_;
@@ -132,7 +125,6 @@ private:
   uint32_t lbd_epoch_ = 0;
   uint32_t last_lbd_ = 0;
 
-  uint64_t next_clause_id_ = 1;
   SolverStats stats_;
   std::vector<int8_t> model_;
   std::string error_;

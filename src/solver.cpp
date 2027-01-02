@@ -4,7 +4,6 @@
 #include <cassert>
 #include <charconv>
 #include <limits>
-#include <new>
 #include <stdexcept>
 #include <utility>
 
@@ -16,22 +15,6 @@ int checkedNvars(int nvars) {
     throw std::invalid_argument("nvars must be non-negative");
   }
   return nvars;
-}
-
-// One allocation holds the clause header and its literal array.
-Clause* newClause(size_t size) {
-  assert(size > 0);
-  void* memory = ::operator new(sizeof(Clause) + size * sizeof(Lit));
-  Clause* clause = new (memory) Clause();
-  clause->size = static_cast<uint32_t>(size);
-  clause->lits =
-      reinterpret_cast<Lit*>(reinterpret_cast<char*>(clause) + sizeof(Clause));
-  return clause;
-}
-
-void deleteClause(Clause* clause) {
-  clause->~Clause();
-  ::operator delete(clause);
 }
 
 }  // namespace
@@ -52,10 +35,9 @@ Solver::Solver(int nvars, SolverOptions options)
     : nvars_(checkedNvars(nvars)),
       options_(std::move(options)),
       heuristic_(makeDecisionHeuristic(options_.heuristic, nvars_, options_.seed)),
-      assigns_(static_cast<size_t>(nvars_), 0),
+      values_(static_cast<size_t>(2) * static_cast<size_t>(nvars_), 0),
       phase_(static_cast<size_t>(nvars_), 0),
-      level_(static_cast<size_t>(nvars_), 0),
-      reason_(static_cast<size_t>(nvars_), nullptr),
+      assignment_(static_cast<size_t>(nvars_)),
       watches_(static_cast<size_t>(2) * static_cast<size_t>(nvars_)),
       seen_(static_cast<size_t>(nvars_), 0),
       lbd_stamp_(static_cast<size_t>(nvars_) + 1, 0) {
@@ -76,38 +58,23 @@ Solver::Solver(int nvars, SolverOptions options)
   }
 }
 
-Solver::~Solver() {
-  flushProof();
-  for (Clause* clause : originals_) {
-    deleteClause(clause);
-  }
-  for (Clause* clause : learnts_) {
-    deleteClause(clause);
-  }
-}
+Solver::~Solver() { flushProof(); }
 
-int Solver::value(Lit p) const {
-  int8_t a = assigns_[var(p)];
-  if (a == 0) {
-    return 0;
+bool Solver::enqueue(Lit p, ClauseRef reason) {
+  if (value(p) != 0) {
+    return value(p) == 1;
   }
-  bool is_true = (a == 1) != sign(p);
-  return is_true ? 1 : -1;
-}
-
-bool Solver::enqueue(Lit p, Clause* reason) {
-  int v = var(p);
-  int8_t wanted = sign(p) ? -1 : 1;
-  if (assigns_[v] != 0) {
-    return assigns_[v] == wanted;
-  }
-  assigns_[v] = wanted;
-  level_[v] = decisionLevel();
-  reason_[v] = reason;
-  phase_[v] = wanted == 1 ? 1 : 0;
-  trail_.push_back(p);
-  heuristic_->assign(v);
+  assign(p, reason);
   return true;
+}
+
+// The literal must be unassigned.
+void Solver::assign(Lit p, ClauseRef reason) {
+  values_[static_cast<size_t>(p)] = 1;
+  values_[static_cast<size_t>(neg(p))] = -1;
+  assignment_[static_cast<size_t>(var(p))] = {reason, decisionLevel()};
+  trail_.push_back(p);
+  heuristic_->assign(var(p));
 }
 
 bool Solver::addClause(std::vector<Lit> lits) {
@@ -115,68 +82,63 @@ bool Solver::addClause(std::vector<Lit> lits) {
     return false;
   }
 
-  std::vector<Lit> normalized;
-  normalized.reserve(lits.size());
   for (Lit p : lits) {
     if (var(p) < 0 || var(p) >= nvars_) {
       error_ = "literal out of range";
       ok_ = false;
       return false;
     }
-    bool duplicate = false;
-    bool tautology = false;
-    for (Lit q : normalized) {
-      if (q == p) {
-        duplicate = true;
-        break;
-      }
-      if (q == neg(p)) {
-        tautology = true;
-        break;
-      }
-    }
-    if (tautology) {
-      return true;
-    }
-    if (!duplicate) {
-      normalized.push_back(p);
-    }
   }
 
-  if (normalized.empty()) {
+  // Removes repeated literals and keeps the order of the others. Bit 0 of the
+  // mark is for the positive literal and bit 1 for the negative one.
+  bool tautology = false;
+  size_t kept = 0;
+  for (Lit p : lits) {
+    uint8_t& mark = seen_[static_cast<size_t>(var(p))];
+    const auto bit = static_cast<uint8_t>(sign(p) ? 2 : 1);
+    if ((mark & bit) == 0) {
+      mark |= bit;
+      tautology = tautology || mark == 3;
+      lits[kept++] = p;
+    }
+  }
+  lits.resize(kept);
+  for (Lit p : lits) {
+    seen_[static_cast<size_t>(var(p))] = 0;
+  }
+  if (tautology) {
+    return true;
+  }
+  if (lits.empty()) {
     ok_ = false;
     return false;
   }
 
-  Clause* clause = newClause(normalized.size());
-  clause->id = next_clause_id_++;
-  std::copy(normalized.begin(), normalized.end(), clause->lits);
+  const ClauseRef clause = clauses_.add(lits, 0);
   originals_.push_back(clause);
-
-  if (clause->size == 1) {
-    if (!enqueue(clause->lits[0], clause)) {
-      ok_ = false;
-      return false;
-    }
-    return true;
+  if (lits.size() == 1) {
+    ok_ = enqueue(lits[0], clause);
+    return ok_;
   }
-
   attach(clause);
   return true;
 }
 
-void Solver::attach(Clause* clause) {
-  assert(clause->size >= 2);
-  watches_[clause->lits[0]].push_back(Watcher{clause, clause->lits[1]});
-  watches_[clause->lits[1]].push_back(Watcher{clause, clause->lits[0]});
+void Solver::attach(ClauseRef clause) {
+  assert(clauses_.size(clause) >= 2);
+  const Lit* lits = clauses_.lits(clause);
+  const bool binary = clauses_.size(clause) == 2;
+  watches_[static_cast<size_t>(lits[0])].emplace_back(clause, lits[1], binary);
+  watches_[static_cast<size_t>(lits[1])].emplace_back(clause, lits[0], binary);
 }
 
-void Solver::detach(Clause* clause) {
+void Solver::detach(ClauseRef clause) {
   for (int i = 0; i < 2; ++i) {
-    auto& ws = watches_[clause->lits[i]];
-    for (size_t j = 0; j < ws.size(); ++j) {
-      if (ws[j].clause == clause) {
-        ws[j] = ws.back();
+    auto& ws = watches_[static_cast<size_t>(clauses_.lits(clause)[i])];
+    for (Watcher& watcher : ws) {
+      if (watcher.clause() == clause) {
+        watcher = ws.back();
         ws.pop_back();
         break;
       }
@@ -184,78 +146,83 @@ void Solver::detach(Clause* clause) {
   }
 }
 
-Clause* Solver::propagate() {
+ClauseRef Solver::propagate() {
   while (qhead_ < trail_.size()) {
-    Lit p = trail_[qhead_++];
+    const Lit false_lit = neg(trail_[qhead_++]);
     ++stats_.propagations;
-    Lit false_lit = neg(p);
-    auto& ws = watches_[false_lit];
-    size_t i = 0;
-    size_t j = 0;
+    auto& ws = watches_[static_cast<size_t>(false_lit)];
+    ClauseRef conflict = kNoClause;
+    // Entries before keep stay in the list. A watch that moves goes to the list
+    // of another literal, so this one never grows in the loop.
+    Watcher* keep = ws.data();
+    const Watcher* next = keep;
+    const Watcher* const end = keep + ws.size();
 
-    while (i < ws.size()) {
-      Watcher watcher = ws[i];
-      Clause* clause = watcher.clause;
-
-      if (value(watcher.blocker) == 1) {
-        ws[j++] = watcher;
-        ++i;
+    while (next != end) {
+      const Watcher watcher = *next++;
+      const int blocker_value = value(watcher.blocker);
+      if (blocker_value == 1) {
+        *keep++ = watcher;
         continue;
       }
 
-      if (clause->lits[0] == false_lit) {
-        std::swap(clause->lits[0], clause->lits[1]);
+      if (watcher.binary()) {
+        *keep++ = watcher;
+        if (blocker_value == 0) {
+          assign(watcher.blocker, watcher.clause());
+          continue;
+        }
+        Lit* lits = clauses_.lits(watcher.clause());
+        lits[0] = watcher.blocker;
+        lits[1] = false_lit;
+        conflict = watcher.clause();
+        break;
       }
-      assert(clause->lits[1] == false_lit);
 
-      if (value(clause->lits[0]) == 1) {
-        watcher.blocker = clause->lits[0];
-        ws[j++] = watcher;
-        ++i;
+      const ClauseRef clause = watcher.clause();
+      Lit* lits = clauses_.lits(clause);
+      if (lits[0] == false_lit) {
+        std::swap(lits[0], lits[1]);
+      }
+      assert(lits[1] == false_lit);
+
+      const Lit first = lits[0];
+      const int first_value = value(first);
+      if (first_value == 1) {
+        *keep++ = Watcher(clause, first, false);
         continue;
       }
 
-      bool moved = false;
-      for (size_t k = 2; k < clause->size; ++k) {
-        if (value(clause->lits[k]) != -1) {
-          clause->lits[1] = clause->lits[k];
-          clause->lits[k] = false_lit;
-          watches_[clause->lits[1]].push_back(Watcher{clause, clause->lits[0]});
-          moved = true;
-          break;
-        }
+      const Lit* const last = lits + clauses_.size(clause);
+      Lit* other = lits + 2;
+      while (other != last && value(*other) == -1) {
+        ++other;
       }
-      if (moved) {
-        ++i;
+      if (other != last) {
+        lits[1] = *other;
+        *other = false_lit;
+        watches_[static_cast<size_t>(lits[1])].emplace_back(clause, first, false);
         continue;
       }
 
-      watcher.blocker = clause->lits[0];
-      ws[j++] = watcher;
-      ++i;
-
-      if (value(clause->lits[0]) == -1) {
-        while (i < ws.size()) {
-          ws[j++] = ws[i++];
-        }
-        ws.resize(j);
-        return clause;
+      *keep++ = Watcher(clause, first, false);
+      if (first_value == -1) {
+        conflict = clause;
+        break;
       }
-
-      if (!enqueue(clause->lits[0], clause)) {
-        while (i < ws.size()) {
-          ws[j++] = ws[i++];
-        }
-        ws.resize(j);
-        return clause;
-      }
+      assign(first, clause);
     }
-    ws.resize(j);
+
+    keep = std::copy(next, end, keep);
+    ws.erase(ws.begin() + (keep - ws.data()), ws.end());
+    if (conflict != kNoClause) {
+      return conflict;
+    }
   }
-  return nullptr;
+  return kNoClause;
 }
 
-void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_level) {
+void Solver::analyze(ClauseRef conflict, std::vector<Lit>& out, int& backtrack_level) {
   out.clear();
   out.push_back(kLitUndef);
   analyze_toclear_.clear();
@@ -265,21 +232,24 @@ void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_lev
   int index = static_cast<int>(trail_.size()) - 1;
 
   do {
-    if (conflict == nullptr) {
+    if (conflict == kNoClause) {
       error_ = "conflict analysis reached a decision variable prematurely";
       break;
     }
-    for (uint32_t literal_index = 0; literal_index < conflict->size; ++literal_index) {
-      Lit q = conflict->lits[literal_index];
+    const Lit* lits = clauses_.lits(conflict);
+    const uint32_t size = clauses_.size(conflict);
+    for (uint32_t i = 0; i < size; ++i) {
+      const Lit q = lits[i];
       if (q == p) {
         continue;
       }
       int v = var(q);
-      if (!seen_[v] && level_[v] > 0) {
+      const int level = assignment_[v].level;
+      if (!seen_[v] && level > 0) {
         seen_[v] = 1;
         analyze_toclear_.push_back(q);
         heuristic_->bump(v);
-        if (level_[v] == decisionLevel()) {
+        if (level == decisionLevel()) {
           ++path_count;
         } else {
           out.push_back(q);
@@ -298,7 +268,7 @@ void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_lev
     p = trail_[index--];
     seen_[var(p)] = 0;
     --path_count;
-    conflict = reason_[var(p)];
+    conflict = assignment_[var(p)].reason;
   } while (path_count > 0);
 
   if (!error_.empty()) {
@@ -313,13 +283,13 @@ void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_lev
   if (out.size() > 1) {
     uint32_t abstract_levels = 0;
     for (size_t i = 1; i < out.size(); ++i) {
-      abstract_levels |= 1u << (level_[var(out[i])] & 31);
+      abstract_levels |= abstractLevel(var(out[i]));
     }
 
     size_t kept = 1;
     for (size_t i = 1; i < out.size(); ++i) {
       Lit q = out[i];
-      if (reason_[var(q)] == nullptr || !litRedundant(q, abstract_levels)) {
+      if (assignment_[var(q)].reason == kNoClause || !litRedundant(q, abstract_levels)) {
         out[kept++] = q;
       }
     }
@@ -327,12 +297,12 @@ void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_lev
 
     size_t max_index = 1;
     for (size_t i = 2; i < out.size(); ++i) {
-      if (level_[var(out[i])] > level_[var(out[max_index])]) {
+      if (assignment_[var(out[i])].level > assignment_[var(out[max_index])].level) {
         max_index = i;
       }
     }
     std::swap(out[1], out[max_index]);
-    backtrack_level = level_[var(out[1])];
+    backtrack_level = assignment_[var(out[1])].level;
   } else {
     backtrack_level = 0;
   }
@@ -344,7 +314,7 @@ void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_lev
   }
   uint32_t lbd = 0;
   for (Lit q : out) {
-    int l = level_[var(q)];
+    const int l = assignment_[var(q)].level;
     if (lbd_stamp_[static_cast<size_t>(l)] != lbd_epoch_) {
       lbd_stamp_[static_cast<size_t>(l)] = lbd_epoch_;
       ++lbd;
@@ -357,43 +327,35 @@ void Solver::analyze(Clause* conflict, std::vector<Lit>& out, int& backtrack_lev
   }
 }
 
+// Whether the other literals of the learned clause imply p. Everything visited
+// on the way stays marked as seen if they do.
 bool Solver::litRedundant(Lit p, uint32_t abstract_levels) {
-  analyze_stack_.clear();
-  analyze_stack_.push_back(p);
-  size_t top = analyze_toclear_.size();
+  analyze_stack_.assign(1, p);
+  const size_t top = analyze_toclear_.size();
 
   while (!analyze_stack_.empty()) {
-    Lit q = analyze_stack_.back();
+    const Lit q = analyze_stack_.back();
     analyze_stack_.pop_back();
-    Clause* reason = reason_[var(q)];
-    if (reason == nullptr) {
-      for (size_t k = top; k < analyze_toclear_.size(); ++k) {
-        seen_[var(analyze_toclear_[k])] = 0;
-      }
-      analyze_toclear_.resize(top);
-      return false;
-    }
-
-    for (uint32_t literal_index = 0; literal_index < reason->size; ++literal_index) {
-      Lit r = reason->lits[literal_index];
-      if (r == q) {
+    const ClauseRef reason = assignment_[var(q)].reason;
+    const Lit* lits = clauses_.lits(reason);
+    const uint32_t size = clauses_.size(reason);
+    for (uint32_t i = 0; i < size; ++i) {
+      const Lit r = lits[i];
+      const int v = var(r);
+      if (v == var(q) || seen_[v] || assignment_[v].level == 0) {
         continue;
       }
-      int v = var(r);
-      if (!seen_[v] && level_[v] > 0) {
-        if (reason_[v] != nullptr &&
-            ((1u << (level_[v] & 31)) & abstract_levels) != 0) {
-          seen_[v] = 1;
-          analyze_toclear_.push_back(r);
-          analyze_stack_.push_back(r);
-        } else {
-          for (size_t k = top; k < analyze_toclear_.size(); ++k) {
-            seen_[var(analyze_toclear_[k])] = 0;
-          }
-          analyze_toclear_.resize(top);
-          return false;
+      if (assignment_[v].reason == kNoClause ||
+          (abstractLevel(v) & abstract_levels) == 0) {
+        for (size_t k = top; k < analyze_toclear_.size(); ++k) {
+          seen_[var(analyze_toclear_[k])] = 0;
         }
+        analyze_toclear_.resize(top);
+        return false;
       }
+      seen_[v] = 1;
+      analyze_toclear_.push_back(r);
+      analyze_stack_.push_back(r);
     }
   }
   return true;
@@ -405,10 +367,11 @@ void Solver::cancelUntil(int level) {
   }
   int first = trail_lim_[static_cast<size_t>(level)];
   for (int c = static_cast<int>(trail_.size()) - 1; c >= first; --c) {
-    int v = var(trail_[static_cast<size_t>(c)]);
-    assigns_[v] = 0;
-    reason_[v] = nullptr;
-    heuristic_->unassign(v);
+    const Lit p = trail_[static_cast<size_t>(c)];
+    values_[static_cast<size_t>(p)] = 0;
+    values_[static_cast<size_t>(neg(p))] = 0;
+    phase_[static_cast<size_t>(var(p))] = sign(p) ? 0 : 1;
+    heuristic_->unassign(var(p));
   }
   qhead_ = static_cast<size_t>(first);
   trail_.resize(static_cast<size_t>(first));
@@ -424,17 +387,13 @@ void Solver::addLearnt(std::vector<Lit>& lits, int backtrack_level, uint32_t lbd
 
   if (lits.size() == 1) {
     ++stats_.learnts;
-    if (!enqueue(lits[0], nullptr)) {
+    if (!enqueue(lits[0], kNoClause)) {
       ok_ = false;
     }
     return;
   }
 
-  Clause* clause = newClause(lits.size());
-  clause->id = next_clause_id_++;
-  std::copy(lits.begin(), lits.end(), clause->lits);
-  clause->lbd = lbd;
-  clause->learnt = true;
+  const ClauseRef clause = clauses_.add(lits, lbd);
   learnts_.push_back(clause);
   ++stats_.learnts;
 
@@ -446,84 +405,91 @@ void Solver::addLearnt(std::vector<Lit>& lits, int backtrack_level, uint32_t lbd
   last_lbd_ = lbd;
 }
 
-bool Solver::isLocked(const Clause* clause) const {
-  for (uint32_t literal_index = 0; literal_index < clause->size; ++literal_index) {
-    Lit p = clause->lits[literal_index];
-    if (value(p) == 1 && reason_[var(p)] == clause) {
-      return true;
-    }
-  }
-  return false;
+// The literal that a clause implies is always the first one.
+bool Solver::isLocked(ClauseRef clause) const {
+  const Lit first = clauses_.lits(clause)[0];
+  return value(first) == 1 && assignment_[var(first)].reason == clause;
 }
 
 void Solver::reduceDB() {
   ++stats_.reductions;
 
-  std::vector<Clause*> candidates;
+  std::vector<ClauseRef> candidates;
   candidates.reserve(learnts_.size());
-  for (Clause* clause : learnts_) {
-    if (clause->size <= 2 || clause->lbd <= 2) {
-      continue;
+  for (ClauseRef clause : learnts_) {
+    if (clauses_.size(clause) > 2 && clauses_.lbd(clause) > 2 && !isLocked(clause)) {
+      candidates.push_back(clause);
     }
-    if (isLocked(clause)) {
-      continue;
-    }
-    candidates.push_back(clause);
   }
-
-  size_t remove_count = candidates.size() / 2;
+  const size_t remove_count = candidates.size() / 2;
   if (remove_count == 0) {
     return;
   }
 
-  std::sort(candidates.begin(), candidates.end(), [](const Clause* a, const Clause* b) {
-    if (a->lbd != b->lbd) {
-      return a->lbd > b->lbd;
+  // The worst half: higher LBD, then longer, then older.
+  std::sort(candidates.begin(), candidates.end(), [this](ClauseRef a, ClauseRef b) {
+    if (clauses_.lbd(a) != clauses_.lbd(b)) {
+      return clauses_.lbd(a) > clauses_.lbd(b);
     }
-    if (a->size != b->size) {
-      return a->size > b->size;
+    if (clauses_.size(a) != clauses_.size(b)) {
+      return clauses_.size(a) > clauses_.size(b);
     }
-    return a->id < b->id;
+    return a < b;
   });
+  candidates.resize(remove_count);
 
-  for (size_t i = 0; i < remove_count; ++i) {
-    candidates[i]->deleted = true;
-  }
-
-  std::vector<Clause*> kept;
-  kept.reserve(learnts_.size() - remove_count);
-  for (Clause* clause : learnts_) {
-    if (clause->deleted) {
+  // The references are in order, so a merge finds the ones to remove.
+  std::sort(candidates.begin(), candidates.end());
+  auto removed = candidates.begin();
+  size_t kept = 0;
+  for (ClauseRef clause : learnts_) {
+    if (removed != candidates.end() && *removed == clause) {
+      ++removed;
+      writeProofDeletion(clause);
       detach(clause);
-      deleteClause(clause);
+      clauses_.remove(clause);
       ++stats_.deleted;
     } else {
-      kept.push_back(clause);
+      learnts_[kept++] = clause;
     }
   }
-  learnts_.swap(kept);
+  learnts_.resize(kept);
+  if (clauses_.worthCompacting()) {
+    compact();
+  }
+}
+
+// Moves the clauses together and updates every reference to them.
+void Solver::compact() {
+  ClauseArena compacted;
+  compacted.reserve(clauses_.used());
+  for (std::vector<ClauseRef>* list : {&originals_, &learnts_}) {
+    for (ClauseRef& clause : *list) {
+      clause = clauses_.moveTo(compacted, clause);
+    }
+  }
+  for (auto& ws : watches_) {
+    for (Watcher& watcher : ws) {
+      watcher = Watcher(clauses_.movedTo(watcher.clause()), watcher.blocker, watcher.binary());
+    }
+  }
+  for (Lit p : trail_) {
+    ClauseRef& reason = assignment_[static_cast<size_t>(var(p))].reason;
+    if (reason != kNoClause) {
+      reason = clauses_.movedTo(reason);
+    }
+  }
+  clauses_ = std::move(compacted);
 }
 
 bool Solver::verifyModel() const {
-  auto satisfies = [this](const Clause* clause) {
-    for (uint32_t literal_index = 0; literal_index < clause->size; ++literal_index) {
-      if (value(clause->lits[literal_index]) == 1) {
-        return true;
-      }
-    }
-    return false;
+  const auto satisfied = [this](ClauseRef clause) {
+    const Lit* lits = clauses_.lits(clause);
+    return std::any_of(lits, lits + clauses_.size(clause),
+                       [this](Lit p) { return value(p) == 1; });
   };
-  for (const Clause* clause : originals_) {
-    if (!satisfies(clause)) {
-      return false;
-    }
-  }
-  for (const Clause* clause : learnts_) {
-    if (!satisfies(clause)) {
-      return false;
-    }
-  }
-  return true;
+  return std::all_of(originals_.begin(), originals_.end(), satisfied) &&
+         std::all_of(learnts_.begin(), learnts_.end(), satisfied);
 }
 
 uint64_t Solver::luby(uint64_t index) {
@@ -573,21 +539,31 @@ void Solver::openProof() {
   }
 }
 
-void Solver::writeProofClause(const std::vector<Lit>& lits) {
-  if (!proof_.is_open()) {
-    return;
-  }
-  for (Lit p : lits) {
-    int value = sign(p) ? -(var(p) + 1) : (var(p) + 1);
+void Solver::writeProofLits(const Lit* lits, size_t size) {
+  for (size_t i = 0; i < size; ++i) {
+    const int value = sign(lits[i]) ? -(var(lits[i]) + 1) : (var(lits[i]) + 1);
     char buffer[16];
     auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
     proof_buffer_.append(buffer, static_cast<size_t>(result.ptr - buffer));
     proof_buffer_.push_back(' ');
   }
   proof_buffer_ += "0\n";
-  ++stats_.proof_clauses;
   if (proof_buffer_.size() >= (1u << 20)) {
     flushProof();
+  }
+}
+
+void Solver::writeProofClause(const std::vector<Lit>& lits) {
+  if (proof_.is_open()) {
+    ++stats_.proof_clauses;
+    writeProofLits(lits.data(), lits.size());
+  }
+}
+
+void Solver::writeProofDeletion(ClauseRef clause) {
+  if (proof_.is_open()) {
+    proof_buffer_ += "d ";
+    writeProofLits(clauses_.lits(clause), clauses_.size(clause));
   }
 }
 
@@ -649,7 +625,7 @@ Status Solver::solve() {
     return finish(Status::Unsat);
   }
 
-  if (propagate() != nullptr) {
+  if (propagate() != kNoClause) {
     return finish(Status::Unsat);
   }
   if (trace_.is_open()) {
@@ -662,9 +638,9 @@ Status Solver::solve() {
   uint64_t next_reduce = options_.reduce_first;
 
   while (true) {
-    Clause* conflict = propagate();
+    const ClauseRef conflict = propagate();
 
-    if (conflict != nullptr) {
+    if (conflict != kNoClause) {
       ++stats_.conflicts;
       ++conflicts_since_restart;
 
@@ -711,9 +687,9 @@ Status Solver::solve() {
     } else {
       int v = heuristic_->pick();
       if (v < 0) {
-        model_.assign(static_cast<size_t>(nvars_), 0);
+        model_.resize(static_cast<size_t>(nvars_));
         for (int i = 0; i < nvars_; ++i) {
-          model_[static_cast<size_t>(i)] = assigns_[static_cast<size_t>(i)];
+          model_[static_cast<size_t>(i)] = static_cast<int8_t>(value(mkLit(i)));
         }
         if (!verifyModel()) {
           error_ = "internal model check failed";
@@ -723,7 +699,7 @@ Status Solver::solve() {
       }
       ++stats_.decisions;
       trail_lim_.push_back(static_cast<int>(trail_.size()));
-      enqueue(mkLit(v, phase_[static_cast<size_t>(v)] == 0), nullptr);
+      assign(mkLit(v, phase_[static_cast<size_t>(v)] == 0), kNoClause);
     }
   }
 }
