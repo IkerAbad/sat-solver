@@ -98,6 +98,7 @@ private:
   int nvars_;
   SolverOptions options_;
   std::unique_ptr<DecisionHeuristic> heuristic_;
+  bool follows_assignments_;
 
   // What is known about an assigned variable.
   struct Assignment {

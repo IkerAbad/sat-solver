@@ -11,6 +11,8 @@ constexpr double kActivityRescale = 1e100;
 constexpr double kActivityScaleDown = 1e-100;
 constexpr double kVsidsDecay = 0.95;
 
+// A binary heap by activity. Assigned variables stay in it until they reach the
+// top: most of them are unassigned again before that.
 class Vsids final : public DecisionHeuristic {
 public:
   Vsids(int nvars, uint64_t /*seed*/) : nvars_(nvars), activity_(nvars, 0.0), pos_(nvars, -1) {
@@ -20,7 +22,7 @@ public:
     }
   }
 
-  void assign(int v) override { remove(v); }
+  void assign(int /*v*/) override {}
 
   void unassign(int v) override {
     if (pos_[v] < 0) {
@@ -45,7 +47,12 @@ public:
     }
   }
 
-  int pick() override { return heap_.empty() ? -1 : heap_.front(); }
+  int pick(const std::vector<int8_t>& values) override {
+    while (!heap_.empty() && assigned(values, heap_.front())) {
+      removeTop();
+    }
+    return heap_.empty() ? -1 : heap_.front();
+  }
 
 private:
   bool better(int a, int b) const {
@@ -62,19 +69,13 @@ private:
     siftUp(pos_[v]);
   }
 
-  void remove(int v) {
-    int i = pos_[v];
-    if (i < 0) {
-      return;
-    }
-    int last = heap_.back();
+  void removeTop() {
+    const int last = heap_.back();
+    pos_[heap_.front()] = -1;
     heap_.pop_back();
-    pos_[v] = -1;
-    if (i < static_cast<int>(heap_.size())) {
-      heap_[i] = last;
-      pos_[last] = i;
-      siftUp(i);
-      siftDown(i);
+    if (!heap_.empty()) {
+      heap_.front() = last;
+      siftDown(0);
     }
   }
 
@@ -133,44 +134,45 @@ private:
 
 // Move-to-front order over all variables. Variables bumped during conflict
 // analysis move to the front, including variables that are still assigned;
-// decisions scan from the front for the first unassigned variable.
+// decisions take the first unassigned variable. Every variable before search_
+// is assigned, so a decision does not start from the front.
 class Vmtf final : public DecisionHeuristic {
 public:
   Vmtf(int nvars, uint64_t /*seed*/)
-      : prev_(nvars, -1), next_(nvars, -1), assigned_(nvars, 0) {
+      : prev_(nvars, -1), next_(nvars, -1), moved_(nvars, 0) {
     for (int v = nvars - 1; v >= 0; --v) {
-      next_[v] = head_;
-      if (head_ >= 0) {
-        prev_[head_] = v;
-      }
-      head_ = v;
+      pushFront(v);
+    }
+    search_ = head_;
+  }
+
+  void assign(int /*v*/) override {}
+
+  void unassign(int v) override {
+    if (moved_[v] > moved_[search_]) {
+      search_ = v;
     }
   }
 
-  void assign(int v) override { assigned_[v] = 1; }
-  void unassign(int v) override { assigned_[v] = 0; }
-
+  // Only assigned variables are bumped.
   void bump(int v) override {
     if (head_ == v) {
       return;
     }
-    if (prev_[v] >= 0) {
-      next_[prev_[v]] = next_[v];
+    if (search_ == v) {
+      search_ = prev_[v];
     }
+    next_[prev_[v]] = next_[v];
     if (next_[v] >= 0) {
       prev_[next_[v]] = prev_[v];
     }
-    prev_[v] = -1;
-    next_[v] = head_;
-    if (head_ >= 0) {
-      prev_[head_] = v;
-    }
-    head_ = v;
+    pushFront(v);
   }
 
-  int pick() override {
-    for (int v = head_; v >= 0; v = next_[v]) {
-      if (!assigned_[v]) {
+  int pick(const std::vector<int8_t>& values) override {
+    for (int v = search_; v >= 0; v = next_[v]) {
+      if (!assigned(values, v)) {
+        search_ = v;
         return v;
       }
     }
@@ -178,10 +180,22 @@ public:
   }
 
 private:
+  void pushFront(int v) {
+    prev_[v] = -1;
+    next_[v] = head_;
+    if (head_ >= 0) {
+      prev_[head_] = v;
+    }
+    head_ = v;
+    moved_[v] = ++clock_;
+  }
+
   std::vector<int> prev_;
   std::vector<int> next_;
-  std::vector<uint8_t> assigned_;
+  std::vector<uint64_t> moved_;  // grows towards the front
+  uint64_t clock_ = 0;
   int head_ = -1;
+  int search_ = -1;
 };
 
 class Random final : public DecisionHeuristic {
@@ -217,7 +231,9 @@ public:
 
   void bump(int /*v*/) override {}
 
-  int pick() override {
+  bool followsAssignments() const override { return true; }
+
+  int pick(const std::vector<int8_t>& /*values*/) override {
     if (vars_.empty()) {
       return -1;
     }

@@ -35,6 +35,7 @@ Solver::Solver(int nvars, SolverOptions options)
     : nvars_(checkedNvars(nvars)),
       options_(std::move(options)),
       heuristic_(makeDecisionHeuristic(options_.heuristic, nvars_, options_.seed)),
+      follows_assignments_(heuristic_->followsAssignments()),
       values_(static_cast<size_t>(2) * static_cast<size_t>(nvars_), 0),
       phase_(static_cast<size_t>(nvars_), 0),
       assignment_(static_cast<size_t>(nvars_)),
@@ -74,7 +75,9 @@ void Solver::assign(Lit p, ClauseRef reason) {
   values_[static_cast<size_t>(neg(p))] = -1;
   assignment_[static_cast<size_t>(var(p))] = {reason, decisionLevel()};
   trail_.push_back(p);
-  heuristic_->assign(var(p));
+  if (follows_assignments_) {
+    heuristic_->assign(var(p));
+  }
 }
 
 bool Solver::addClause(std::vector<Lit> lits) {
@@ -685,7 +688,7 @@ Status Solver::solve() {
         }
       }
     } else {
-      int v = heuristic_->pick();
+      int v = heuristic_->pick(values_);
       if (v < 0) {
         model_.resize(static_cast<size_t>(nvars_));
         for (int i = 0; i < nvars_; ++i) {
