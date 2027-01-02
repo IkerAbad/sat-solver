@@ -14,8 +14,14 @@ const { default: createSolver } = await load("satsolver.mjs");
 const { countUnsatisfied, parseDimacs, parseOutput } = await load("dimacs.js");
 
 const OPTIONS = ["--heuristic=vsids", "--heuristic=vmtf", "--heuristic=random", "--no-restarts", "--no-reduce"];
-// These two take long without VSIDS, so they run with the default options only.
-const SLOW = new Set(["r3sat_n250_s1.cnf", "php_8_7.cnf"]);
+// These take long without VSIDS, so they run with the default options only.
+const SLOW = new Set([
+  "r3sat_n250_s1.cnf",
+  "php_8_7.cnf",
+  "factor_16777213.cnf",
+  "factor_268435399.cnf",
+  "factor_1073602561.cnf",
+]);
 
 const withoutTime = (lines) => lines.filter((line) => line && !line.startsWith("c time ")).join("\n");
 

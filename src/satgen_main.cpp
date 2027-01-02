@@ -1,3 +1,5 @@
+#include <charconv>
+#include <cstdint>
 #include <exception>
 #include <iostream>
 #include <stdexcept>
@@ -14,7 +16,8 @@ void printUsage(const char* program) {
       << "Types:\n"
       << "  random3    --vars N [--ratio R] [--seed S]\n"
       << "  php        --pigeons N --holes N\n"
-      << "  coloring   --vertices N --colors N [--edge-prob P] [--seed S] [--planted]\n\n"
+      << "  coloring   --vertices N --colors N [--edge-prob P] [--seed S] [--planted]\n"
+      << "  factor     --number N\n\n"
       << "Options:\n"
       << "  --out FILE       output DIMACS file (required)\n"
       << "  --vars N         number of variables for random 3-SAT\n"
@@ -25,6 +28,7 @@ void printUsage(const char* program) {
       << "  --vertices N     number of graph vertices\n"
       << "  --colors N       number of colors\n"
       << "  --edge-prob P    edge probability (default: 0.5)\n"
+      << "  --number N       number to factor, satisfiable if it is composite\n"
       << "  --planted        build a graph that is colorable by construction\n";
 }
 
@@ -40,6 +44,16 @@ int parseInt(const std::string& text, const std::string& option) {
     throw std::runtime_error("invalid value for " + option + ": " + text);
   }
   return static_cast<int>(value);
+}
+
+uint64_t parseU64(const std::string& text, const std::string& option) {
+  uint64_t value = 0;
+  const char* const end = text.data() + text.size();
+  const auto result = std::from_chars(text.data(), end, value);
+  if (text.empty() || result.ec != std::errc() || result.ptr != end) {
+    throw std::runtime_error("invalid value for " + option + ": " + text);
+  }
+  return value;
 }
 
 double parseDouble(const std::string& text, const std::string& option) {
@@ -71,13 +85,14 @@ int main(int argc, char** argv) {
 
   int vars = 0;
   double ratio = 4.26;
-  unsigned long long seed = 1;
+  uint64_t seed = 1;
   int pigeons = 0;
   int holes = 0;
   int vertices = 0;
   int colors = 0;
   double edge_prob = 0.5;
   bool planted = false;
+  uint64_t number = 0;
   std::string out_path;
 
   try {
@@ -114,7 +129,9 @@ int main(int argc, char** argv) {
       } else if (key == "--ratio") {
         ratio = parseDouble(takeValue(), key);
       } else if (key == "--seed") {
-        seed = std::stoull(takeValue());
+        seed = parseU64(takeValue(), key);
+      } else if (key == "--number") {
+        number = parseU64(takeValue(), key);
       } else if (key == "--pigeons") {
         pigeons = parseInt(takeValue(), key);
       } else if (key == "--holes") {
@@ -146,6 +163,8 @@ int main(int argc, char** argv) {
       generated = sat::generatePigeonhole(pigeons, holes);
     } else if (type == "coloring") {
       generated = sat::generateColoring(vertices, colors, edge_prob, seed, planted);
+    } else if (type == "factor") {
+      generated = sat::generateFactoring(number);
     } else {
       throw std::runtime_error("unknown generator type: " + type);
     }

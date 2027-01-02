@@ -232,6 +232,8 @@ def write_compare_markdown(path: Path, rows: list[dict], metadata: dict) -> None
         reference = by_instance[name].get("minisat", {})
         kind = ours.get("type", reference.get("type", ""))
         if kind != current_type:
+            if current_type is not None:
+                lines.append("")
             lines.append(f"## {kind}")
             lines.append("")
             lines.append(

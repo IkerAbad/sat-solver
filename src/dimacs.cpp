@@ -102,7 +102,7 @@ bool parseDimacsText(std::string_view text, Formula& formula, std::string& error
   formula.clauses.clear();
   // The header can say any number, but a clause takes two bytes of the file.
   formula.clauses.reserve(
-      std::min(static_cast<size_t>(nclauses), text.size() / 2));
+      static_cast<size_t>(std::min(nclauses, static_cast<long long>(text.size() / 2))));
 
   std::vector<Lit> current;
   while (true) {
@@ -132,7 +132,7 @@ bool parseDimacsText(std::string_view text, Formula& formula, std::string& error
     error = "unterminated clause at end of file";
     return false;
   }
-  if (formula.clauses.size() != static_cast<size_t>(nclauses)) {
+  if (static_cast<long long>(formula.clauses.size()) != nclauses) {
     error = "header declares " + std::to_string(nclauses) + " clauses but file has " +
             std::to_string(formula.clauses.size());
     return false;

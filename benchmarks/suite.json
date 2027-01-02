@@ -133,6 +133,27 @@
       "planted": true,
       "reps": 2,
       "timeout": 20
+    },
+    {
+      "name": "factor_16777213",
+      "type": "factor",
+      "number": 16777213,
+      "reps": 2,
+      "timeout": 30
+    },
+    {
+      "name": "factor_268435399",
+      "type": "factor",
+      "number": 268435399,
+      "reps": 2,
+      "timeout": 60
+    },
+    {
+      "name": "factor_1073602561",
+      "type": "factor",
+      "number": 1073602561,
+      "reps": 2,
+      "timeout": 60
     }
   ]
 }

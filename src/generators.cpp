@@ -1,6 +1,7 @@
 #include "generators.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -165,6 +166,128 @@ GeneratedInstance generateColoring(int vertices, int colors, double edge_prob,
     }
   }
   return instance;
+}
+
+namespace {
+
+// Gates in conjunctive normal form, one variable per output. Inputs that are
+// known to be false disappear.
+class Circuit {
+public:
+  static constexpr Lit kFalse = kLitUndef;
+
+  explicit Circuit(GeneratedInstance& out) : out_(out) {}
+
+  Lit input() { return mkLit(out_.nvars++); }
+  void require(std::vector<Lit> clause) { out_.clauses.push_back(std::move(clause)); }
+
+  Lit both(Lit a, Lit b) {
+    if (a == kFalse || b == kFalse) {
+      return kFalse;
+    }
+    const Lit out = input();
+    require({neg(out), a});
+    require({neg(out), b});
+    require({out, neg(a), neg(b)});
+    return out;
+  }
+
+  struct Sum {
+    Lit bit;
+    Lit carry;
+  };
+
+  Sum add(Lit a, Lit b, Lit c) {
+    std::vector<Lit> in;
+    for (Lit p : {a, b, c}) {
+      if (p != kFalse) {
+        in.push_back(p);
+      }
+    }
+    if (in.size() < 2) {
+      return {in.empty() ? kFalse : in[0], kFalse};
+    }
+    if (in.size() == 2) {
+      return {parity(in), both(in[0], in[1])};
+    }
+    const Lit carry = input();
+    for (size_t i = 0; i < 3; ++i) {  // at least two of the three
+      const Lit x = in[i];
+      const Lit y = in[(i + 1) % 3];
+      require({carry, neg(x), neg(y)});
+      require({neg(carry), x, y});
+    }
+    return {parity(in), carry};
+  }
+
+private:
+  Lit parity(const std::vector<Lit>& in) {
+    const Lit out = input();
+    std::vector<Lit> all = in;
+    all.push_back(out);
+    // Forbids every assignment with an odd number of true literals.
+    for (unsigned mask = 0; mask < (1u << all.size()); ++mask) {
+      if (std::popcount(mask) % 2 == 1) {
+        std::vector<Lit> clause;
+        for (size_t i = 0; i < all.size(); ++i) {
+          clause.push_back(((mask >> i) & 1u) != 0 ? neg(all[i]) : all[i]);
+        }
+        require(std::move(clause));
+      }
+    }
+    return out;
+  }
+
+  GeneratedInstance& out_;
+};
+
+}  // namespace
+
+FactorBits factorBits(uint64_t number) {
+  // The small factor is at most the square root and the large one at most half.
+  const int bits = static_cast<int>(std::bit_width(number));
+  return {(bits + 1) / 2, bits - 1};
+}
+
+GeneratedInstance generateFactoring(uint64_t number) {
+  if (number < 4) {
+    throw std::invalid_argument("the number to factor must be at least 4");
+  }
+  GeneratedInstance out;
+  Circuit circuit(out);
+  const FactorBits bits = factorBits(number);
+  std::vector<Lit> small(static_cast<size_t>(bits.small));
+  std::vector<Lit> large(static_cast<size_t>(bits.large));
+  for (std::vector<Lit>* factor : {&small, &large}) {
+    for (Lit& bit : *factor) {
+      bit = circuit.input();
+    }
+    circuit.require({factor->begin() + 1, factor->end()});  // not 0 and not 1
+  }
+
+  // Adds the large factor once per bit of the small one, shifted.
+  std::vector<Lit> total(small.size() + large.size(), Circuit::kFalse);
+  for (size_t shift = 0; shift < small.size(); ++shift) {
+    Lit carry = Circuit::kFalse;
+    for (size_t i = 0; shift + i < total.size(); ++i) {
+      const Lit product =
+          i < large.size() ? circuit.both(small[shift], large[i]) : Circuit::kFalse;
+      const Circuit::Sum sum = circuit.add(total[shift + i], product, carry);
+      total[shift + i] = sum.bit;
+      carry = sum.carry;
+    }
+  }
+  for (size_t i = 0; i < total.size(); ++i) {
+    const bool wanted = i < 64 && ((number >> i) & 1u) != 0;
+    if (total[i] != Circuit::kFalse) {
+      circuit.require({wanted ? total[i] : neg(total[i])});
+    } else if (wanted) {
+      circuit.require({});
+    }
+  }
+
+  out.comments.push_back("factoring of " + std::to_string(number));
+  return out;
 }
 
 }  // namespace sat

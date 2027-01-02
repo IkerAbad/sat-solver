@@ -8,40 +8,40 @@
 <text x="93.00" y="78.00" font-family="sans-serif" font-size="12.0" fill="#222222" font-weight="normal" text-anchor="start">vmtf</text>
 <circle cx="135.00" cy="74.00" r="5.00" fill="#d62728" stroke="none" stroke-width="1"/>
 <text x="145.00" y="78.00" font-family="sans-serif" font-size="12.0" fill="#222222" font-weight="normal" text-anchor="start">random</text>
-<line x1="349.63" y1="92.00" x2="349.63" y2="320.00" stroke="#e4e4e4" stroke-width="1.00"/>
-<text x="349.63" y="336.00" font-family="sans-serif" font-size="11.0" fill="#666666" font-weight="normal" text-anchor="middle">0.01</text>
-<line x1="563.51" y1="92.00" x2="563.51" y2="320.00" stroke="#e4e4e4" stroke-width="1.00"/>
-<text x="563.51" y="336.00" font-family="sans-serif" font-size="11.0" fill="#666666" font-weight="normal" text-anchor="middle">0.1</text>
-<line x1="777.40" y1="92.00" x2="777.40" y2="320.00" stroke="#e4e4e4" stroke-width="1.00"/>
-<text x="777.40" y="336.00" font-family="sans-serif" font-size="11.0" fill="#666666" font-weight="normal" text-anchor="middle">1</text>
+<line x1="322.80" y1="92.00" x2="322.80" y2="320.00" stroke="#e4e4e4" stroke-width="1.00"/>
+<text x="322.80" y="336.00" font-family="sans-serif" font-size="11.0" fill="#666666" font-weight="normal" text-anchor="middle">0.01</text>
+<line x1="544.54" y1="92.00" x2="544.54" y2="320.00" stroke="#e4e4e4" stroke-width="1.00"/>
+<text x="544.54" y="336.00" font-family="sans-serif" font-size="11.0" fill="#666666" font-weight="normal" text-anchor="middle">0.1</text>
+<line x1="766.28" y1="92.00" x2="766.28" y2="320.00" stroke="#e4e4e4" stroke-width="1.00"/>
+<text x="766.28" y="336.00" font-family="sans-serif" font-size="11.0" fill="#666666" font-weight="normal" text-anchor="middle">1</text>
 <text x="572.50" y="355.00" font-family="sans-serif" font-size="12.0" fill="#666666" font-weight="normal" text-anchor="middle">wall time (s)</text>
 <text x="208.00" y="127.00" font-family="sans-serif" font-size="11.0" fill="#222222" font-weight="normal" text-anchor="end">r3sat_n100_s1</text>
-<rect x="220.00" y="108.00" width="33.13" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
-<text x="258.13" y="117.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.004 s</text>
-<rect x="220.00" y="122.00" width="99.42" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
-<text x="324.42" y="131.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.007 s</text>
-<rect x="220.00" y="136.00" width="372.23" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
-<text x="597.23" y="145.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.136 s</text>
+<rect x="220.00" y="108.00" width="34.35" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
+<text x="259.35" y="117.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.005 s</text>
+<rect x="220.00" y="122.00" width="83.61" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
+<text x="308.61" y="131.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.008 s</text>
+<rect x="220.00" y="136.00" width="353.82" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
+<text x="578.82" y="145.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.136 s</text>
 <text x="208.00" y="181.00" font-family="sans-serif" font-size="11.0" fill="#222222" font-weight="normal" text-anchor="end">r3sat_n200_s1</text>
-<rect x="220.00" y="162.00" width="266.70" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
-<text x="491.70" y="171.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.044 s</text>
-<rect x="220.00" y="176.00" width="422.78" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
-<text x="647.78" y="185.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.235 s</text>
-<rect x="220.00" y="190.00" width="472.32" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
-<text x="697.32" y="199.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.400 s</text>
+<rect x="220.00" y="162.00" width="236.93" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
+<text x="461.93" y="171.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.040 s</text>
+<rect x="220.00" y="176.00" width="415.88" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
+<text x="640.88" y="185.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.258 s</text>
+<rect x="220.00" y="190.00" width="478.93" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
+<text x="703.93" y="199.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.497 s</text>
 <text x="208.00" y="235.00" font-family="sans-serif" font-size="11.0" fill="#222222" font-weight="normal" text-anchor="end">php_7_6</text>
-<rect x="220.00" y="216.00" width="239.08" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
-<text x="464.08" y="225.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.032 s</text>
-<rect x="220.00" y="230.00" width="324.09" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
-<text x="549.09" y="239.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.081 s</text>
-<rect x="220.00" y="244.00" width="403.98" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
-<text x="628.98" y="253.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.192 s</text>
+<rect x="220.00" y="216.00" width="213.65" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
+<text x="438.65" y="225.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.032 s</text>
+<rect x="220.00" y="230.00" width="308.14" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
+<text x="533.14" y="239.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.084 s</text>
+<rect x="220.00" y="244.00" width="395.99" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
+<text x="620.99" y="253.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.210 s</text>
 <text x="208.00" y="289.00" font-family="sans-serif" font-size="11.0" fill="#222222" font-weight="normal" text-anchor="end">color_c80_k4_p011_s1</text>
-<rect x="220.00" y="270.00" width="128.65" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
-<text x="353.65" y="279.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.010 s</text>
-<rect x="220.00" y="284.00" width="199.91" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
-<text x="424.91" y="293.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.021 s</text>
-<rect x="220.00" y="298.00" width="655.71" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
-<text x="880.71" y="307.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">2.882 s</text>
+<rect x="220.00" y="270.00" width="107.43" height="11.00" rx="2.00" fill="#1f77b4" stroke="none" stroke-width="1.00"/>
+<text x="332.43" y="279.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.010 s</text>
+<rect x="220.00" y="284.00" width="205.32" height="11.00" rx="2.00" fill="#2ca02c" stroke="none" stroke-width="1.00"/>
+<text x="430.32" y="293.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">0.029 s</text>
+<rect x="220.00" y="298.00" width="653.90" height="11.00" rx="2.00" fill="#d62728" stroke="none" stroke-width="1.00"/>
+<text x="878.90" y="307.00" font-family="sans-serif" font-size="9.0" fill="#666666" font-weight="normal" text-anchor="start">3.057 s</text>
 <line x1="220.00" y1="320.00" x2="925.00" y2="320.00" stroke="#777777" stroke-width="1.00"/>
 </svg>

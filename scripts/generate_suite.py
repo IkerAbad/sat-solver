@@ -45,6 +45,8 @@ def generator_command(satgen: str, spec: dict, out_path: Path) -> list[str]:
         ]
         if spec.get("planted", False):
             command.append("--planted")
+    elif kind == "factor":
+        command += ["factor", "--number", str(spec["number"])]
     else:
         raise ValueError(f"unknown instance type: {kind}")
     command += ["--out", str(out_path)]

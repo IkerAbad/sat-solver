@@ -172,6 +172,45 @@ void testGenerators() {
   }
 }
 
+void testFactoring() {
+  const auto smallest_factor = [](uint64_t n) {
+    for (uint64_t d = 2; d * d <= n; ++d) {
+      if (n % d == 0) {
+        return d;
+      }
+    }
+    return n;
+  };
+  std::vector<uint64_t> numbers = {1046527, 1048573, 1073602561};
+  for (uint64_t n = 4; n < 400; ++n) {
+    numbers.push_back(n);
+  }
+  for (uint64_t number : numbers) {
+    const sat::GeneratedInstance instance = sat::generateFactoring(number);
+    const std::string name = "factoring of " + std::to_string(number);
+    std::vector<int8_t> model;
+    const sat::Status status = solveCnf(instance.nvars, instance.clauses, {}, model);
+    const bool prime = smallest_factor(number) == number;
+    expect(status == (prime ? sat::Status::Unsat : sat::Status::Sat), name + " status");
+    if (status != sat::Status::Sat) {
+      continue;
+    }
+    expect(modelSatisfies(instance.nvars, instance.clauses, model), name + " model");
+    const sat::FactorBits bits = sat::factorBits(number);
+    const auto read = [&](int first, int count) {
+      uint64_t value = 0;
+      for (int i = 0; i < count; ++i) {
+        value |= uint64_t{model[static_cast<size_t>(first + i)] > 0} << i;
+      }
+      return value;
+    };
+    const uint64_t a = read(0, bits.small);
+    const uint64_t b = read(bits.small, bits.large);
+    expect(a > 1 && b > 1 && a * b == number,
+           name + " gives " + std::to_string(a) + " * " + std::to_string(b));
+  }
+}
+
 void testFuzz() {
   std::mt19937_64 rng(0x123456789abcdefULL);
 
@@ -370,6 +409,7 @@ void testLongClause() {
 int main() {
   testBasic();
   testGenerators();
+  testFactoring();
   testFuzz();
   testProof();
   testParser();
