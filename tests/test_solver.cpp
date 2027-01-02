@@ -320,6 +320,51 @@ void testParser() {
   std::filesystem::remove(out);
 }
 
+void testParserErrors() {
+  const auto parse = [](const std::string& text, std::string& error) {
+    sat::Formula formula;
+    error.clear();
+    return sat::parseDimacsText(text, formula, error);
+  };
+  std::string error;
+
+  expect(parse("p cnf 2 2\n1\n2 0 -1 0", error), "clauses can span lines: " + error);
+  expect(parse("p cnf 2 1\r\n+1 -2 0\r\n%\r\n0\r\n", error), "SATLIB ending: " + error);
+  expect(parse("p cnf 0 1\n0\n", error), "empty clause: " + error);
+
+  // A header that promises more than any memory has.
+  expect(!parse("p cnf 1 9223372036854775807\n1 0\n", error), "impossible clause count");
+  expect(!parse("p cnf 1 99999999999999999999\n1 0\n", error), "clause count out of range");
+  expect(!parse("", error), "empty file");
+  expect(!parse("p cnf 2\n", error), "short header");
+  expect(!parse("p cnf 2 -1\n", error), "negative clause count");
+  expect(!parse("p cnf 2 1\n1 2\n", error), "unterminated clause");
+  expect(!parse("p cnf 2 2\n1 2 0\n", error), "missing clause");
+  expect(!parse("p cnf 2 1\n1 2x 0\n", error), "token that is not a number");
+  expect(!parse("p cnf 2 1\n1 +-2 0\n", error), "two signs");
+  expect(!parse("p cnf 2 2\nc a comment\n1 0\n3 0\n", error), "literal out of range");
+  expect(error == "line 4: literal out of range: 3", "the error says the line: " + error);
+}
+
+void testLongClause() {
+  // Loading and solving used to take quadratic time.
+  constexpr int kVars = 100000;
+  std::vector<sat::Lit> clause;
+  for (int v = 0; v < kVars; ++v) {
+    clause.push_back(sat::mkLit(v));
+    clause.push_back(sat::mkLit(v));
+  }
+  sat::Solver solver(kVars);
+  expect(solver.addClause(clause), "long clause added");
+  clause.push_back(sat::mkLit(7, true));
+  expect(solver.addClause(clause), "tautology ignored");
+  for (int v = 0; v + 1 < kVars; ++v) {
+    expect(solver.addClause({sat::mkLit(v, true)}), "unit added");
+  }
+  expect(solver.solve() == sat::Status::Sat, "long clause is SAT");
+  expect(solver.model()[kVars - 1] == 1, "the last literal is the one left");
+}
+
 }  // namespace
 
 int main() {
@@ -328,6 +373,8 @@ int main() {
   testFuzz();
   testProof();
   testParser();
+  testParserErrors();
+  testLongClause();
 
   if (failures != 0) {
     std::cerr << failures << " test failure(s)\n";

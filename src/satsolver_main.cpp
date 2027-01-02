@@ -1,4 +1,5 @@
-#include <cstdlib>
+#include <charconv>
+#include <cstdint>
 #include <exception>
 #include <iomanip>
 #include <iostream>
@@ -29,17 +30,13 @@ void printUsage(const char* program) {
 }
 
 uint64_t parseU64(const std::string& text, const std::string& option) {
-  size_t consumed = 0;
-  unsigned long long value = 0;
-  try {
-    value = std::stoull(text, &consumed, 10);
-  } catch (const std::exception&) {
+  uint64_t value = 0;
+  const char* const end = text.data() + text.size();
+  const auto result = std::from_chars(text.data(), end, value);
+  if (text.empty() || result.ec != std::errc() || result.ptr != end) {
     throw std::runtime_error("invalid value for " + option + ": " + text);
   }
-  if (consumed != text.size()) {
-    throw std::runtime_error("invalid value for " + option + ": " + text);
-  }
-  return static_cast<uint64_t>(value);
+  return value;
 }
 
 }  // namespace
@@ -72,21 +69,18 @@ int main(int argc, char** argv) {
         continue;
       }
 
-      std::string key = arg;
-      std::string value;
-      size_t equal = arg.find('=');
-      if (equal != std::string::npos) {
-        key = arg.substr(0, equal);
-        value = arg.substr(equal + 1);
-      }
+      const size_t equal = arg.find('=');
+      const std::string key = arg.substr(0, equal);
+      // "--proof= a.cnf" is a mistake: a.cnf must not become the proof.
       auto takeValue = [&]() {
-        if (!value.empty()) {
-          return value;
-        }
-        if (i + 1 >= argc) {
+        const bool separate = equal == std::string::npos;
+        std::string value = !separate      ? arg.substr(equal + 1)
+                            : i + 1 < argc ? argv[++i]
+                                           : "";
+        if (value.empty()) {
           throw std::runtime_error("missing value for " + key);
         }
-        return std::string(argv[++i]);
+        return value;
       };
 
       if (key == "--heuristic") {
@@ -156,7 +150,7 @@ int main(int argc, char** argv) {
     sat::Status status = solver.solve();
     const sat::SolverStats& stats = solver.stats();
 
-    std::cout << "c satsolver 0.1.0\n";
+    std::cout << "c satsolver 0.2.0\n";
     std::cout << "c heuristic " << sat::heuristicName(options.heuristic) << '\n';
     if (options.proof) {
       std::cout << "c proof " << options.proof_path << '\n';
